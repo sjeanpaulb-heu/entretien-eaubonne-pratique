@@ -34,6 +34,7 @@ function speechControls(q,entry){
   const info=el('p',undefined,'speech-info');info.id='speech-privacy';
   const status=el('p','','speech-status');status.setAttribute('role','status');
   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   let recognizer=null;
   let playing=false;
   let utterance=null;
@@ -97,9 +98,18 @@ function speechControls(q,entry){
     });
     mic.setAttribute('aria-describedby','speech-privacy');buttons.prepend(mic);
   }else{
-    info.textContent=`Dictée intégrée indisponible. Touchez le micro de votre clavier si votre appareil le propose, choisissez le ${languageName}, ou tapez votre réponse.`;
+    info.textContent=appleMobile?'Dictée intégrée indisponible dans ce navigateur.':`Dictée intégrée indisponible. Touchez le micro de votre clavier si votre appareil le propose, choisissez le ${languageName}, ou tapez votre réponse.`;
   }
-  container.append(info,status);
+  if(appleMobile||!Recognition){
+    const keyboard=button('Ouvrir le clavier',()=>{entry.focus();},{secondary:true});
+    buttons.append(keyboard);
+  }
+  container.append(info);
+  if(appleMobile){
+    const keyboardHint=el('p',`Sur iPhone ou iPad : ouvrez le clavier, choisissez le ${languageName} avec la touche globe si besoin, puis touchez le micro du clavier. Si la dictée du site ne s’ouvre pas dans WhatsApp, essayez dans Safari.`,'speech-info keyboard-hint');
+    container.append(keyboardHint);
+  }
+  container.append(status);
   stopVoice=()=>{stopPlayback();const current=recognizer;recognizer=null;if(current)try{current.abort();}catch{}};
 }
 function render(){
