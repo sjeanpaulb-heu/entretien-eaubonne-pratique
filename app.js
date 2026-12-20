@@ -26,20 +26,26 @@ function voice(q){
 }
 function set(s,i=index){stopVoice();index=i;stage=s;focusOnRender=true;render();}
 function reset(){answers=rounds.map(()=> '');retries={};checks={};set('intro',0);}
+function appleBrowser(){return /iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);}
 function speechControls(q,entry){
   const lang=q.lang==='fr'?'fr-FR':'en-GB';
   const languageName=q.lang==='fr'?'français':'anglais';
   const container=box(view,'speech');
+  const iphoneAudio='Si le micro ou le son ne marche pas ici, ouvrez le lien dans Safari. Pour écouter, vérifiez aussi le volume et le mode silencieux.';
+  if(appleBrowser())container.append(el('p',iphoneAudio,'speech-phone-alert'));
   const buttons=box(container,'speech-actions');
   const info=el('p',undefined,'speech-info');info.id='speech-privacy';
   const status=el('p','','speech-status');status.setAttribute('role','status');
   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-  const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const appleMobile=appleBrowser();
   let recognizer=null;
   let playing=false;
+  let speechWatch;
+  const playbackError=()=>appleMobile?'Lecture indisponible. Essayez dans Safari ou lisez la question affichée.':'Lecture indisponible. La question reste affichée.';
   let utterance=null;
   let readButton;
   const stopPlayback=()=>{
+    clearTimeout(speechWatch);
     if(!playing)return;
     playing=false;
     utterance=null;
@@ -55,9 +61,11 @@ function speechControls(q,entry){
       const chosen=voices.find(v=>v.localService&&v.lang.toLowerCase()===lang.toLowerCase())||voices.find(v=>v.localService)||voices.find(v=>v.lang.toLowerCase()===lang.toLowerCase())||voices[0];
       if(chosen)current.voice=chosen;
       playing=true;readButton.textContent='Arrêter la lecture';status.textContent='Lecture de la question…';
-      current.onend=()=>{if(utterance!==current)return;playing=false;utterance=null;readButton.textContent='Écouter la question';status.textContent='Lecture terminée.';};
-      current.onerror=()=>{if(utterance!==current)return;playing=false;utterance=null;readButton.textContent='Écouter la question';status.textContent='Lecture indisponible. La question reste affichée.';};
-      try{window.speechSynthesis.speak(current);}catch{stopPlayback();status.textContent='Lecture indisponible. La question reste affichée.';}
+      current.onstart=()=>clearTimeout(speechWatch);
+      current.onend=()=>{if(utterance!==current)return;clearTimeout(speechWatch);playing=false;utterance=null;readButton.textContent='Écouter la question';status.textContent='Lecture terminée.';};
+      current.onerror=()=>{if(utterance!==current)return;stopPlayback();status.textContent=playbackError();};
+      speechWatch=setTimeout(()=>{if(utterance!==current)return;stopPlayback();status.textContent=playbackError();},3500);
+      try{window.speechSynthesis.speak(current);}catch{stopPlayback();status.textContent=playbackError();}
     },{secondary:true});buttons.append(readButton);
   }
   if(Recognition){
@@ -86,7 +94,7 @@ function speechControls(q,entry){
       };
       current.onerror=event=>{
         if(recognizer!==current)return;hadError=true;recognizer=null;mic.textContent=idle;mic.disabled=false;
-        if(event.error==='not-allowed'||event.error==='service-not-allowed')status.textContent='Accès au micro refusé ou indisponible. Autorisez-le dans le navigateur, utilisez le micro du clavier ou écrivez.';
+        if(event.error==='not-allowed'||event.error==='service-not-allowed')status.textContent=appleMobile?'Accès au micro refusé ou indisponible. Essayez dans Safari, ou utilisez le micro du clavier.':'Accès au micro refusé ou indisponible. Autorisez-le dans le navigateur, utilisez le micro du clavier ou écrivez.';
         else if(event.error==='no-speech')status.textContent='Je n’ai pas entendu de réponse. Relancez la dictée ou écrivez.';
         else status.textContent='Dictée indisponible dans ce navigateur. Utilisez le micro du clavier ou écrivez.';
       };
@@ -106,7 +114,7 @@ function speechControls(q,entry){
   }
   container.append(info);
   if(appleMobile){
-    const keyboardHint=el('p',`Sur iPhone ou iPad : ouvrez le clavier, choisissez le ${languageName} avec la touche globe si besoin, puis touchez le micro du clavier. Si la dictée du site ne s’ouvre pas dans WhatsApp, essayez dans Safari.`,'speech-info keyboard-hint');
+    const keyboardHint=el('p',`Sur iPhone ou iPad : ouvrez le clavier, choisissez le ${languageName} avec la touche globe si besoin, puis touchez le micro du clavier.`,'speech-info keyboard-hint');
     container.append(keyboardHint);
   }
   container.append(status);
