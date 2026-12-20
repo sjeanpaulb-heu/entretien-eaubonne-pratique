@@ -117,10 +117,20 @@ function render(){
   hero.hidden=stage!=='intro';
   if(stage==='intro'){
     map(-1);
-    title('Votre parcours');
-    view.append(el('p','Quatre questions : deux avec Camille en français, puis deux scènes d’accueil en anglais. Répondez à voix haute et notez ce que vous avez dit. Au bilan, cochez vos points forts puis rejouez une scène.'));
+    title('Avant de commencer');
+    view.append(el('p','Deux questions en français avec Camille, puis deux scènes d’accueil en anglais. Faites le premier tour sans regarder les exemples.'));
+    const advice=box(view,'advice-grid');
+    const tips=[
+      ['01','Présentez-vous en 45 secondes','Dites pourquoi ce poste vous intéresse. Donnez un exemple réel : une situation, ce que vous avez fait et le résultat.'],
+      ['02','Répondez comme au comptoir','Accueillez le visiteur, posez une question utile et dites ce que vous allez vérifier. Si deux personnes attendent, donnez une prochaine étape à chacune, sans promettre un délai que vous ne maîtrisez pas.'],
+      ['03','Faites le bilan et rejouez','Repérez un point fort et choisissez deux choses à améliorer. Rejouez une scène en anglais et comparez les deux essais. Visez des mots clairs et chaleureux, pas un accent parfait.'],
+    ];
+    for(const [number,heading,description] of tips){const card=box(advice,'advice');card.append(el('span',number,'advice-number'),el('h3',heading),el('p',description));}
+    const speech=box(view,'note prep');
+    speech.append(el('h3','Répondez à voix haute'),el('p','Touchez « Écouter la question » pour entendre la réplique, puis « Dicter en français » ou « Dicter en anglais ». Si la dictée du site n’est pas disponible, utilisez le micro du clavier ou tapez. Relisez le texte avant de continuer.'),el('p','La dictée est facultative. Le navigateur peut envoyer la voix à son service de reconnaissance. Ce site ne sauvegarde ni audio ni texte et n’envoie pas les réponses à Claude.','hint'));
     view.append(button('Commencer',()=>set('interview',0)));
-    box(view,'note').append(el('p','Parlez ou tapez vos réponses. Le texte reste dans la page et disparaît si vous la rechargez.'),el('p','Dictée facultative : votre navigateur peut envoyer votre voix à son service de reconnaissance. Ce site ne conserve pas d’audio et n’envoie pas vos réponses à Claude.','hint'));
+    const ideas=box(view,'note ideas');
+    ideas.append(el('h3','Une autre situation à travailler ?'),el('p','Si vos Instincts sont connectés, vous pouvez demander au vôtre de transmettre vos idées à l’Instinct de la personne qui vous a partagé ce lien. Par exemple : « Ajoute une scène où je réponds au téléphone en anglais. » Cette page ne transmet rien automatiquement.'));
   }else if(stage==='interview'||stage==='retry'){
     const q=rounds[index], retry=stage==='retry';
     map(index<2?0:1);
