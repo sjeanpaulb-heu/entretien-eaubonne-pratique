@@ -4,6 +4,7 @@ const max=1200;
 const stops=['Entretien','Accueil','Bilan'];
 const speaking=['Camille · Recruteuse fictive','Camille · Recruteuse fictive','Visitor 1','Camille · Mise en situation'];
 const hero=document.getElementById('hero');
+let stopVoice=()=>{};
 let rounds, stage='intro', index=0, focusOnRender=false;
 let answers=[], retries={}, draft='', checks={};
 
@@ -23,8 +24,84 @@ function voice(q){
   const line=box(wrap,'voice-line');line.append(el('p',speaking[index],'voice-name'));
   const prompt=el('blockquote',q.prompt,'prompt');prompt.lang=q.lang;line.append(prompt);
 }
-function set(s,i=index){index=i;stage=s;focusOnRender=true;render();}
+function set(s,i=index){stopVoice();index=i;stage=s;focusOnRender=true;render();}
 function reset(){answers=rounds.map(()=> '');retries={};checks={};set('intro',0);}
+function speechControls(q,entry){
+  const lang=q.lang==='fr'?'fr-FR':'en-GB';
+  const languageName=q.lang==='fr'?'français':'anglais';
+  const container=box(view,'speech');
+  const buttons=box(container,'speech-actions');
+  const info=el('p',undefined,'speech-info');info.id='speech-privacy';
+  const status=el('p','','speech-status');status.setAttribute('role','status');
+  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  let recognizer=null;
+  let playing=false;
+  let utterance=null;
+  let readButton;
+  const stopPlayback=()=>{
+    if(!playing)return;
+    playing=false;
+    utterance=null;
+    if(readButton)readButton.textContent='Écouter la question';
+    window.speechSynthesis?.cancel();
+  };
+  if(window.speechSynthesis && window.SpeechSynthesisUtterance){
+    readButton=button('Écouter la question',()=>{
+      if(playing){stopPlayback();status.textContent='Lecture arrêtée.';return;}
+      if(recognizer){status.textContent='Arrêtez la dictée avant d’écouter la question.';return;}
+      const current=new SpeechSynthesisUtterance(q.prompt);utterance=current;current.lang=lang;current.rate=.93;
+      const voices=window.speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith(q.lang+'-')||v.lang.toLowerCase()===q.lang);
+      const chosen=voices.find(v=>v.localService&&v.lang.toLowerCase()===lang.toLowerCase())||voices.find(v=>v.localService)||voices.find(v=>v.lang.toLowerCase()===lang.toLowerCase())||voices[0];
+      if(chosen)current.voice=chosen;
+      playing=true;readButton.textContent='Arrêter la lecture';status.textContent='Lecture de la question…';
+      current.onend=()=>{if(utterance!==current)return;playing=false;utterance=null;readButton.textContent='Écouter la question';status.textContent='Lecture terminée.';};
+      current.onerror=()=>{if(utterance!==current)return;playing=false;utterance=null;readButton.textContent='Écouter la question';status.textContent='Lecture indisponible. La question reste affichée.';};
+      try{window.speechSynthesis.speak(current);}catch{stopPlayback();status.textContent='Lecture indisponible. La question reste affichée.';}
+    },{secondary:true});buttons.append(readButton);
+  }
+  if(Recognition){
+    info.textContent='Le navigateur peut transmettre votre voix à son service de dictée. Le texte reconnu reste modifiable. Vous pouvez aussi utiliser le micro de votre clavier ou écrire.';
+    const idle=`Dicter en ${languageName}`;
+    const mic=button(idle,()=>{
+      if(recognizer){try{recognizer.stop();status.textContent='Fin de la dictée…';mic.disabled=true;}catch{status.textContent='La dictée s’est arrêtée. Vous pouvez écrire.';}return;}
+      if(entry.value.length>=max){status.textContent='La réponse est pleine. Raccourcissez-la avant de reprendre la dictée.';return;}
+      stopPlayback();
+      let current;
+      try{current=new Recognition();}catch{status.textContent='Dictée indisponible. Utilisez le micro du clavier ou écrivez.';return;}
+      recognizer=current;current.lang=lang;current.interimResults=false;current.continuous=false;current.maxAlternatives=1;
+      let heard=false,hadError=false;
+      mic.textContent='Arrêter la dictée';status.textContent='Ouverture du micro…';
+      current.onstart=()=>{if(recognizer===current)status.textContent=`Parlez en ${languageName}…`;};
+      current.onresult=event=>{
+        if(recognizer!==current)return;
+        const parts=[];
+        for(let i=event.resultIndex??0;i<event.results.length;i++){
+          const result=event.results[i];if(result.isFinal!==false && result[0]?.transcript)parts.push(result[0].transcript.trim());
+        }
+        const words=parts.filter(Boolean).join(' ');if(!words)return;
+        heard=true;const before=entry.value.trimEnd();entry.value=(before+(before?' ':'')+words).slice(0,max);
+        entry.dispatchEvent(new Event('input',{bubbles:true}));
+        status.textContent='Texte ajouté. Vérifiez-le avant de continuer.';
+      };
+      current.onerror=event=>{
+        if(recognizer!==current)return;hadError=true;recognizer=null;mic.textContent=idle;mic.disabled=false;
+        if(event.error==='not-allowed'||event.error==='service-not-allowed')status.textContent='Accès au micro refusé ou indisponible. Autorisez-le dans le navigateur, utilisez le micro du clavier ou écrivez.';
+        else if(event.error==='no-speech')status.textContent='Je n’ai pas entendu de réponse. Relancez la dictée ou écrivez.';
+        else status.textContent='Dictée indisponible dans ce navigateur. Utilisez le micro du clavier ou écrivez.';
+      };
+      current.onend=()=>{
+        if(recognizer!==current)return;recognizer=null;mic.textContent=idle;mic.disabled=false;
+        if(!heard&&!hadError)status.textContent='Dictée terminée sans texte. Réessayez ou écrivez.';
+      };
+      try{current.start();}catch{recognizer=null;mic.textContent=idle;mic.disabled=false;status.textContent='Impossible d’ouvrir le micro. Utilisez le micro du clavier ou écrivez.';}
+    });
+    mic.setAttribute('aria-describedby','speech-privacy');buttons.prepend(mic);
+  }else{
+    info.textContent=`Dictée intégrée indisponible. Touchez le micro de votre clavier si votre appareil le propose, choisissez le ${languageName}, ou tapez votre réponse.`;
+  }
+  container.append(info,status);
+  stopVoice=()=>{stopPlayback();const current=recognizer;recognizer=null;if(current)try{current.abort();}catch{}};
+}
 function render(){
   view.replaceChildren();
   hero.hidden=stage!=='intro';
@@ -33,7 +110,7 @@ function render(){
     title('Votre parcours');
     view.append(el('p','Quatre questions : deux avec Camille en français, puis deux scènes d’accueil en anglais. Répondez à voix haute et notez ce que vous avez dit. Au bilan, cochez vos points forts puis rejouez une scène.'));
     view.append(button('Commencer',()=>set('interview',0)));
-    box(view,'note').append(el('p','Les réponses restent sur cette page et ne sont ni enregistrées ni envoyées.'),el('p','Pas de micro ni d’enregistrement. Si vous rechargez la page, vos réponses seront effacées.','hint'));
+    box(view,'note').append(el('p','Parlez ou tapez vos réponses. Le texte reste dans la page et disparaît si vous la rechargez.'),el('p','Dictée facultative : votre navigateur peut envoyer votre voix à son service de reconnaissance. Ce site ne conserve pas d’audio et n’envoie pas vos réponses à Claude.','hint'));
   }else if(stage==='interview'||stage==='retry'){
     const q=rounds[index], retry=stage==='retry';
     map(index<2?0:1);
@@ -46,6 +123,7 @@ function render(){
     const label=el('label','Ce que vous avez dit','field');label.htmlFor='answer';view.append(label);
     const entry=el('textarea');entry.id='answer';entry.maxLength=max;entry.rows=5;entry.lang=q.lang;entry.placeholder=q.lang==='en'?'Type your answer in English…':'Notez votre réponse en français…';entry.value=retry?draft:answers[index];view.append(entry);
     const count=el('p',`${entry.value.length} / ${max} caractères`,'hint');view.append(count);
+    speechControls(q,entry);
     const row=box(view,'row');
     const next=button(retry?'Comparer les essais':index===rounds.length-1?'Faire le bilan':'Question suivante',()=>{
       if(retry) {
@@ -94,3 +172,5 @@ function render(){
 fetch('./rounds.json').then(response=>{if(!response.ok)throw Error();return response.json();}).then(questions=>{
   rounds=questions;answers=rounds.map(()=> '');render();
 }).catch(()=>view.replaceChildren(el('p','Impossible de charger les questions. Rechargez la page pour réessayer.')));
+
+window.addEventListener('pagehide',()=>stopVoice());
